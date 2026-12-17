@@ -149,6 +149,47 @@ def cdsxmatch_session():
     return session
 
 
+def _xmatch(session, extcatalog, table, distmaxarcsec, cols, kind="java"):
+    """ """
+    if kind == "java":
+        r = session.post(
+            "http://cdsxmatch.u-strasbg.fr/xmatch/api/v1/sync",
+            data={
+                "request": "xmatch",
+                "distMaxArcsec": distmaxarcsec,
+                "selection": "all",
+                "RESPONSEFORMAT": "csv",
+                "cat2": extcatalog,
+                "cols2": cols,
+                "colRA1": "ra_in",
+                "colDec1": "dec_in",
+            },
+            files={"cat1": table},
+            timeout=CDSXMATCH_TIMEOUT,
+        )
+    elif kind == "rust":
+        url = "https://vizcat.cds.unistra.fr/xmatch"
+
+        params = {
+            "left": "upload",
+            "right": extcatalog,
+            "dmax": distmaxarcsec,
+            "out.right.cols": cols,
+            "mode": "best",
+            "out.fmt": "csv",
+        }
+
+        r = session.post(
+            url,
+            params=params,
+            data=table,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=CDSXMATCH_TIMEOUT,
+        )
+
+    return r
+
+
 @pandas_udf(StringType())
 @profile
 def cdsxmatch(
@@ -199,7 +240,7 @@ def cdsxmatch(
     Simulate fake data
     >>> ra = [26.8566983, 26.24497]
     >>> dec = [-26.9677112, -26.7569436]
-    >>> id = ["a", "b"]
+    >>> id = ["1", "2"]
 
     Wrap data into a Spark DataFrame
     >>> rdd = spark.sparkContext.parallelize(zip(id, ra, dec))
@@ -208,8 +249,8 @@ def cdsxmatch(
     +---+----------+-----------+
     | id|        ra|        dec|
     +---+----------+-----------+
-    |  a|26.8566983|-26.9677112|
-    |  b|  26.24497|-26.7569436|
+    |  1|26.8566983|-26.9677112|
+    |  2|  26.24497|-26.7569436|
     +---+----------+-----------+
     <BLANKLINE>
 
@@ -223,8 +264,8 @@ def cdsxmatch(
     +---+----------+-----------+------------+
     | id|        ra|        dec|   cdsxmatch|
     +---+----------+-----------+------------+
-    |  a|26.8566983|-26.9677112|LongPeriodV*|
-    |  b|  26.24497|-26.7569436|        Star|
+    |  1|26.8566983|-26.9677112|LongPeriodV*|
+    |  2|  26.24497|-26.7569436|        Star|
     +---+----------+-----------+------------+
     <BLANKLINE>
 
@@ -232,7 +273,7 @@ def cdsxmatch(
     without failing the task
     >>> from unittest import mock
     >>> args = [
-    ...     pd.Series(id), pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
+    ...     pd.Series(['a', 'b']), pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
     ...     pd.Series(["simbad"] * 2), pd.Series(["main_type,main_id"] * 2)]
     >>> errors = [
     ...     requests.exceptions.ConnectTimeout("connect timeout"),
@@ -265,24 +306,18 @@ def cdsxmatch(
     try:
         # Build a catalog of alert in a CSV-like string
         table_header = """ra_in,dec_in,objectId\n"""
-        table = generate_csv(table_header, [ra, dec, objectId])
+        # table = generate_csv(table_header, [ra, dec, objectId])
+        table = generate_csv(None, [range(len(ra)), ra, dec])
 
         # Send the request!
         with cdsxmatch_session() as session:
-            r = session.post(
-                "http://cdsxmatch.u-strasbg.fr/xmatch/api/v1/sync",
-                data={
-                    "request": "xmatch",
-                    "distMaxArcsec": distmaxarcsec.to_numpy()[0],
-                    "selection": "all",
-                    "RESPONSEFORMAT": "csv",
-                    "cat2": extcatalog.to_numpy()[0],
-                    "cols2": cols.to_numpy()[0],
-                    "colRA1": "ra_in",
-                    "colDec1": "dec_in",
-                },
-                files={"cat1": table},
-                timeout=CDSXMATCH_TIMEOUT,
+            r = _xmatch(
+                session,
+                extcatalog.to_numpy()[0],
+                table,
+                distmaxarcsec.to_numpy()[0],
+                cols.to_numpy()[0],
+                kind="rust",
             )
 
         if r.status_code != 200:
@@ -297,12 +332,13 @@ def cdsxmatch(
                 return pd.Series(names)
 
             # join
-            pdf_in = pd.DataFrame({"objectId_in": objectId})
-            pdf_in.index = pdf_in["objectId_in"]
+            # pdf_in = pd.DataFrame({"objectId_in": objectId})
+            pdf_in = pd.DataFrame({"recnoLeft_in": range(len(ra))})
+            pdf_in.index = pdf_in["recnoLeft_in"]
 
             # Remove duplicates (keep the one with minimum distance)
-            pdf_nodedup = pdf.loc[pdf.groupby("objectId").angDist.idxmin()]
-            pdf_nodedup.index = pdf_nodedup["objectId"]
+            pdf_nodedup = pdf.loc[pdf.groupby("recnoLeft").xmatchDist.idxmin()]
+            pdf_nodedup.index = pdf_nodedup["recnoLeft"]
 
             pdf_out = pdf_in.join(pdf_nodedup)
 
@@ -998,7 +1034,7 @@ def xmatch_regalade(
     |       a|           0.05|
     |       b|           0.12|
     |       c|            0.2|
-    |       d|           NULL|
+    |       d|           null|
     +--------+---------------+
     <BLANKLINE>
     """

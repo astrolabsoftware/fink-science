@@ -254,9 +254,10 @@ def generate_csv(s: str, lists: list) -> str:
     s: str
         String which will contain the data.
         Should initially contain the CSV header.
+        If None, does not put the header.
     lists: list of lists
         List containing data.
-        Length of `lists` must correspond to the header.
+        Length of `lists` must correspond to the header if provided.
 
     Returns
     -------
@@ -277,7 +278,10 @@ def generate_csv(s: str, lists: list) -> str:
     output = io.StringIO()
     writer = csv.writer(output, quoting=csv.QUOTE_NONNUMERIC)
     _ = [writer.writerow(row) for row in zip(*lists)]
-    return s + output.getvalue().replace("\r", "")
+    if s is not None:
+        return s + output.getvalue().replace("\r", "")
+    else:
+        return output.getvalue().replace("\r", "")
 
 
 if __name__ == "__main__":
