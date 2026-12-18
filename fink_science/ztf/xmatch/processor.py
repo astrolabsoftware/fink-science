@@ -35,8 +35,8 @@ from fink_science.ztf.xmatch.utils import cross_match_astropy
 from fink_science.ztf.xmatch.utils import extract_vsx, extract_gcvs
 from fink_science.ztf.xmatch.utils import extract_3hsp, extract_4lac
 from fink_science.ztf.xmatch.utils import extract_mangrove, MANGROVE_COLS
-from fink_science.common.xmatch.utils import cdsxmatch_session, CDSXMATCH_TIMEOUT
-from fink_science.common.xmatch.utils import generate_csv
+from fink_science.common.xmatch.utils import cdsxmatch_session
+from fink_science.common.xmatch.utils import generate_csv, _xmatch
 from fink_science.tester import spark_unit_tests
 from fink_science import __file__
 
@@ -44,48 +44,6 @@ from fink_tns.ztf.utils import download_catalog
 
 
 _LOG = logging.getLogger(__name__)
-
-
-def _xmatch(session, extcatalog, table, distmaxarcsec, cols, kind="java"):
-    """ """
-    if kind == "java":
-        r = session.post(
-            "http://cdsxmatch.u-strasbg.fr/xmatch/api/v1/sync",
-            data={
-                "request": "xmatch",
-                "distMaxArcsec": distmaxarcsec,
-                "selection": "all",
-                "RESPONSEFORMAT": "csv",
-                "cat2": extcatalog,
-                "cols2": cols,
-                "colRA1": "ra_in",
-                "colDec1": "dec_in",
-            },
-            files={"cat1": table},
-            timeout=CDSXMATCH_TIMEOUT,
-        )
-    elif kind == "rust":
-        url = "https://vizcat.cds.unistra.fr/xmatch"
-
-        params = {
-            "left": "upload",
-            "right": extcatalog,
-            "dmax": distmaxarcsec,
-            "out.right.cols": cols,
-            "out.right.mode": "custom",
-            "mode": "best",
-            "out.fmt": "csv",
-        }
-
-        r = session.post(
-            url,
-            params=params,
-            data=table,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=CDSXMATCH_TIMEOUT,
-        )
-
-    return r
 
 
 @pandas_udf(StringType())

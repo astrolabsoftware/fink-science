@@ -130,6 +130,72 @@ def cdsxmatch_session():
     return session
 
 
+def _xmatch(session, extcatalog, table, distmaxarcsec, cols, kind="rust"):
+    """Wrapper around various X-Match endpoints
+
+    Notes
+    -----
+    The new API is kind=rust. kind=java is legacy, and should not be used in production.
+
+    Parameters
+    ----------
+    session: ...
+        requests session
+    extcatalog: str
+        Name of the external catalog to xmatch against
+    table: str
+        CSV formatted string containing Fink data. See generate_csv.
+    distmaxarcsec: float
+        xmatch radius in arcsecond
+    cols: str
+        comma-separated list of columns
+    kind: str
+        rust (recommended) or java (deprecated)
+
+    Returns
+    -------
+    out: Response
+    """
+    if kind == "java":
+        r = session.post(
+            "http://cdsxmatch.u-strasbg.fr/xmatch/api/v1/sync",
+            data={
+                "request": "xmatch",
+                "distMaxArcsec": distmaxarcsec,
+                "selection": "all",
+                "RESPONSEFORMAT": "csv",
+                "cat2": extcatalog,
+                "cols2": cols,
+                "colRA1": "ra_in",
+                "colDec1": "dec_in",
+            },
+            files={"cat1": table},
+            timeout=CDSXMATCH_TIMEOUT,
+        )
+    elif kind == "rust":
+        url = "https://vizcat.cds.unistra.fr/xmatch"
+
+        params = {
+            "left": "upload",
+            "right": extcatalog,
+            "dmax": distmaxarcsec,
+            "out.right.cols": cols,
+            "out.right.mode": "custom",
+            "mode": "best",
+            "out.fmt": "csv",
+        }
+
+        r = session.post(
+            url,
+            params=params,
+            data=table,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=CDSXMATCH_TIMEOUT,
+        )
+
+    return r
+
+
 @profile
 def generate_csv(s: str, lists: list) -> str:
     """Make a string (CSV formatted) given lists of data and header.
