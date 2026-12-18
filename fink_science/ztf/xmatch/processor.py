@@ -175,6 +175,7 @@ def _xmatch(session, extcatalog, table, distmaxarcsec, cols, kind="java"):
             "right": extcatalog,
             "dmax": distmaxarcsec,
             "out.right.cols": cols,
+            "out.right.mode": "custom",
             "mode": "best",
             "out.fmt": "csv",
         }
@@ -305,8 +306,6 @@ def cdsxmatch(
     # A failing service must not fail the task: every row is then marked Fail
     try:
         # Build a catalog of alert in a CSV-like string
-        table_header = """ra_in,dec_in,objectId\n"""
-        # table = generate_csv(table_header, [ra, dec, objectId])
         table = generate_csv(None, [range(len(ra)), ra, dec])
 
         # Send the request!
@@ -332,7 +331,6 @@ def cdsxmatch(
                 return pd.Series(names)
 
             # join
-            # pdf_in = pd.DataFrame({"objectId_in": objectId})
             pdf_in = pd.DataFrame({"recnoLeft_in": range(len(ra))})
             pdf_in.index = pdf_in["recnoLeft_in"]
 
@@ -412,7 +410,7 @@ def xmatch_cds(
     >>> df_gaia = xmatch_cds(
     ...     df,
     ...     distmaxarcsec=1,
-    ...     catalogname='vizier:I/355/gaiadr3',
+    ...     catalogname='I/355/gaiadr3',
     ...     cols_out=['DR3Name', 'Plx', 'e_Plx'],
     ...     types=['string', 'float', 'float'])
     >>> 'Plx' in df_gaia.columns
@@ -421,7 +419,7 @@ def xmatch_cds(
     # VSX
     >>> df_vsx = xmatch_cds(
     ...     df,
-    ...     catalogname="vizier:B/vsx/vsx",
+    ...     catalogname="B/vsx/vsx",
     ...     distmaxarcsec=1.5,
     ...     cols_out=['Type'],
     ...     types=['string'])
@@ -431,7 +429,7 @@ def xmatch_cds(
     # SPICY
     >>> df_spicy = xmatch_cds(
     ...     df,
-    ...     catalogname="vizier:J/ApJS/254/33/table1",
+    ...     catalogname="J/ApJS/254/33/table1",
     ...     distmaxarcsec=1.2,
     ...     cols_out=['SPICY', 'class'],
     ...     types=['int', 'string'])
