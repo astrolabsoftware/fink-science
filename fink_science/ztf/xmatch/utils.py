@@ -14,8 +14,6 @@
 # limitations under the License.
 from line_profiler import profile
 
-import io
-import csv
 import pandas as pd
 import numpy as np
 
@@ -243,45 +241,6 @@ def extract_vsx(filename):
     """
     pdf_vsx = pd.read_parquet(filename)
     return pdf_vsx["RAdeg"], pdf_vsx["DEdeg"], pdf_vsx["Type"]
-
-
-@profile
-def generate_csv(s: str, lists: list) -> str:
-    """Make a string (CSV formatted) given lists of data and header.
-
-    Parameters
-    ----------
-    s: str
-        String which will contain the data.
-        Should initially contain the CSV header.
-        If None, does not put the header.
-    lists: list of lists
-        List containing data.
-        Length of `lists` must correspond to the header if provided.
-
-    Returns
-    -------
-    s: str
-        Updated string with one row per line.
-
-    Examples
-    --------
-    >>> header = "toto,tata\\n"
-    >>> lists = [[1, 2], ["cat", "dog"]]
-    >>> table = generate_csv(header, lists)
-    >>> print(table)
-    toto,tata
-    1,"cat"
-    2,"dog"
-    <BLANKLINE>
-    """
-    output = io.StringIO()
-    writer = csv.writer(output, quoting=csv.QUOTE_NONNUMERIC)
-    _ = [writer.writerow(row) for row in zip(*lists)]
-    if s is not None:
-        return s + output.getvalue().replace("\r", "")
-    else:
-        return output.getvalue().replace("\r", "")
 
 
 if __name__ == "__main__":
