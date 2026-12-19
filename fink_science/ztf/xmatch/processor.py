@@ -463,7 +463,6 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
 @pandas_udf(StringType())
 @profile
 def crossmatch_other_catalog(
-    candid: pd.Series,
     ra: pd.Series,
     dec: pd.Series,
     catalog_name: pd.Series,
@@ -479,8 +478,6 @@ def crossmatch_other_catalog(
 
     Parameters
     ----------
-    candid: long
-        ZTF candidate ID
     ra: float
         ZTF Right ascension
     dec: float
@@ -503,77 +500,76 @@ def crossmatch_other_catalog(
     Simulate fake data
     >>> ra = [26.8566983, 101.3520545, 0.3126, 0.31820833]
     >>> dec = [-26.9677112, 24.5421872, 47.6859, 29.59277778]
-    >>> id = ["1", "2", "3", "4"]
 
     Wrap data into a Spark DataFrame
-    >>> rdd = spark.sparkContext.parallelize(zip(id, ra, dec))
-    >>> df = rdd.toDF(['id', 'ra', 'dec'])
+    >>> rdd = spark.sparkContext.parallelize(zip(ra, dec))
+    >>> df = rdd.toDF(['ra', 'dec'])
     >>> df.show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+
-    | id|         ra|        dec|
-    +---+-----------+-----------+
-    |  1| 26.8566983|-26.9677112|
-    |  2|101.3520545| 24.5421872|
-    |  3|     0.3126|    47.6859|
-    |  4| 0.31820833|29.59277778|
-    +---+-----------+-----------+
+    +-----------+-----------+
+    |         ra|        dec|
+    +-----------+-----------+
+    | 26.8566983|-26.9677112|
+    |101.3520545| 24.5421872|
+    |     0.3126|    47.6859|
+    | 0.31820833|29.59277778|
+    +-----------+-----------+
     <BLANKLINE>
 
     Test the processor by adding a new column with the result of the xmatch
     >>> df.withColumn(
     ...     'gcvs',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('gcvs'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('gcvs'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-------+
-    | id|         ra|        dec|   gcvs|
-    +---+-----------+-----------+-------+
-    |  1| 26.8566983|-26.9677112|Unknown|
-    |  2|101.3520545| 24.5421872|     RR|
-    |  3|     0.3126|    47.6859|Unknown|
-    |  4| 0.31820833|29.59277778|Unknown|
-    +---+-----------+-----------+-------+
+    +-----------+-----------+-------+
+    |         ra|        dec|   gcvs|
+    +-----------+-----------+-------+
+    | 26.8566983|-26.9677112|Unknown|
+    |101.3520545| 24.5421872|     RR|
+    |     0.3126|    47.6859|Unknown|
+    | 0.31820833|29.59277778|Unknown|
+    +-----------+-----------+-------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     'vsx',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('vsx'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('vsx'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-------+
-    | id|         ra|        dec|    vsx|
-    +---+-----------+-----------+-------+
-    |  1| 26.8566983|-26.9677112|   MISC|
-    |  2|101.3520545| 24.5421872|   RRAB|
-    |  3|     0.3126|    47.6859|Unknown|
-    |  4| 0.31820833|29.59277778|Unknown|
-    +---+-----------+-----------+-------+
+    +-----------+-----------+-------+
+    |         ra|        dec|    vsx|
+    +-----------+-----------+-------+
+    | 26.8566983|-26.9677112|   MISC|
+    |101.3520545| 24.5421872|   RRAB|
+    |     0.3126|    47.6859|Unknown|
+    | 0.31820833|29.59277778|Unknown|
+    +-----------+-----------+-------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '3hsp',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('3hsp'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('3hsp'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+--------------------+
-    | id|         ra|        dec|                3hsp|
-    +---+-----------+-----------+--------------------+
-    |  1| 26.8566983|-26.9677112|             Unknown|
-    |  2|101.3520545| 24.5421872|             Unknown|
-    |  3|     0.3126|    47.6859|             Unknown|
-    |  4| 0.31820833|29.59277778|3HSPJ000116.4+293534|
-    +---+-----------+-----------+--------------------+
+    +-----------+-----------+--------------------+
+    |         ra|        dec|                3hsp|
+    +-----------+-----------+--------------------+
+    | 26.8566983|-26.9677112|             Unknown|
+    |101.3520545| 24.5421872|             Unknown|
+    |     0.3126|    47.6859|             Unknown|
+    | 0.31820833|29.59277778|3HSPJ000116.4+293534|
+    +-----------+-----------+--------------------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '4lac',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('4lac'), lit(60.0))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('4lac'), lit(60.0))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-----------------+
-    | id|         ra|        dec|             4lac|
-    +---+-----------+-----------+-----------------+
-    |  1| 26.8566983|-26.9677112|          Unknown|
-    |  2|101.3520545| 24.5421872|          Unknown|
-    |  3|     0.3126|    47.6859|4FGL J0001.2+4741|
-    |  4| 0.31820833|29.59277778|          Unknown|
-    +---+-----------+-----------+-----------------+
+    +-----------+-----------+-----------------+
+    |         ra|        dec|             4lac|
+    +-----------+-----------+-----------------+
+    | 26.8566983|-26.9677112|          Unknown|
+    |101.3520545| 24.5421872|          Unknown|
+    |     0.3126|    47.6859|4FGL J0001.2+4741|
+    | 0.31820833|29.59277778|          Unknown|
+    +-----------+-----------+-----------------+
     <BLANKLINE>
     """
     pdf = pd.DataFrame(
