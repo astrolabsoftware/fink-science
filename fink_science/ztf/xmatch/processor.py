@@ -877,7 +877,7 @@ def xmatch_regalade(
     |       a|           0.05|
     |       b|           0.12|
     |       c|            0.2|
-    |       d|           null|
+    |       d|           NULL|
     +--------+---------------+
     <BLANKLINE>
     """
