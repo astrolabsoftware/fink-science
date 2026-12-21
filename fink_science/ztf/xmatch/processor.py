@@ -31,7 +31,7 @@ import pandas as pd
 import numpy as np
 import healpy as hp
 
-from fink_science.ztf.xmatch.utils import cross_match_astropy
+from fink_science.common.xmatch.utils import cross_match_astropy
 from fink_science.ztf.xmatch.utils import extract_vsx, extract_gcvs
 from fink_science.ztf.xmatch.utils import extract_3hsp, extract_4lac
 from fink_science.ztf.xmatch.utils import extract_mangrove, MANGROVE_COLS

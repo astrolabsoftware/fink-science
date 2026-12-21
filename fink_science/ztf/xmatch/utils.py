@@ -12,10 +12,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from line_profiler import profile
 
 import pandas as pd
-import numpy as np
 
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
@@ -24,63 +22,6 @@ import astropy.units as u
 from fink_science.tester import regular_unit_tests
 
 MANGROVE_COLS = ["HyperLEDA_name", "2MASS_name", "lum_dist", "ang_dist"]
-
-
-@profile
-def cross_match_astropy(pdf, catalog_ztf, catalog_other, radius_arcsec=None):
-    """Crossmatch two catalogs
-
-    Parameters
-    ----------
-    pdf: pd.DataFrame
-        Input alert dataframe
-    catalog_ztf: SkyCoord
-        Catalog of ZTF objects
-    catalog_other: SkyCoord
-        Catalog of other objects
-    radius_arcsec: pd.Series or None
-        If None, default is 1.5 arcsec
-    """
-    # define internal ID
-    pdf["id"] = range(len(pdf))
-
-    # cross-match
-    idx, d2d, _ = catalog_other.match_to_catalog_sky(catalog_ztf)
-
-    # set separation length
-    if radius_arcsec is None:
-        radius_arcsec = 1.5
-    elif isinstance(radius_arcsec, pd.Series) and len(radius_arcsec) == len(d2d):
-        # Nothing to do as radius_arcsec is already an array of variable radiuses
-        pass
-    else:
-        radius_arcsec = float(radius_arcsec.to_numpy()[0])
-
-    sep_constraint = d2d.degree < radius_arcsec / 3600.0
-
-    catalog_matches = np.unique(pdf["id"].to_numpy()[idx[sep_constraint]])
-
-    # identify position of matches in the input dataframe
-    pdf_matches = pd.DataFrame(
-        {
-            "id": np.array(catalog_matches, dtype=np.int64),
-            "match": True,
-        }
-    )
-    pdf_merge = pdf.merge(pdf_matches, how="left", on="id")
-
-    mask = pdf_merge["match"].apply(lambda x: x is True)
-
-    # Now get types for these
-    catalog_ztf_merge = SkyCoord(
-        ra=np.array(pdf_merge.loc[mask, "ra"].to_numpy(), dtype=float) * u.degree,
-        dec=np.array(pdf_merge.loc[mask, "dec"].to_numpy(), dtype=float) * u.degree,
-    )
-
-    # cross-match
-    idx2, _, _ = catalog_ztf_merge.match_to_catalog_sky(catalog_other)
-
-    return pdf_merge, mask, idx2
 
 
 def extract_mangrove(filename):
