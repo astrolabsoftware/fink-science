@@ -25,20 +25,18 @@ from astropy import units as u
 
 import io
 import os
-import time
 import logging
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 import pandas as pd
 import numpy as np
 import healpy as hp
 
-from fink_science.ztf.xmatch.utils import cross_match_astropy
-from fink_science.ztf.xmatch.utils import generate_csv
-from fink_science.ztf.xmatch.utils import extract_vsx, extract_gcvs
-from fink_science.ztf.xmatch.utils import extract_3hsp, extract_4lac
-from fink_science.ztf.xmatch.utils import extract_mangrove, MANGROVE_COLS
+from fink_science.common.xmatch.utils import cross_match_astropy
+from fink_science.common.xmatch.utils import extract_vsx, extract_gcvs
+from fink_science.common.xmatch.utils import extract_3hsp, extract_4lac
+from fink_science.common.xmatch.utils import extract_mangrove, MANGROVE_COLS
+from fink_science.common.xmatch.utils import cdsxmatch_session
+from fink_science.common.xmatch.utils import generate_csv, _xmatch
 from fink_science.tester import spark_unit_tests
 from fink_science import __file__
 
@@ -47,112 +45,10 @@ from fink_tns.ztf.utils import download_catalog
 
 _LOG = logging.getLogger(__name__)
 
-# (connect, read) timeouts in seconds of the requests to the CDS xmatch service
-CDSXMATCH_TIMEOUT = (10, 120)
-
-
-# Longest wait, in seconds, granted to a Retry-After header of the CDS xmatch service
-CDSXMATCH_RETRY_AFTER_MAX = 120
-
-
-class CappedRetry(Retry):
-    """Retry honouring the Retry-After header of the server, up to a ceiling
-
-    A server under maintenance may ask for a wait of an hour, during which the
-    Spark task would hold its batch. The wait is logged as a warning, and
-    capped to CDSXMATCH_RETRY_AFTER_MAX seconds.
-
-    Examples
-    --------
-    >>> from unittest import mock
-    >>> from urllib3 import HTTPResponse
-    >>> retry = CappedRetry(total=2)
-
-    A long wait asked by the server is capped, and reported
-
-    >>> busy = HTTPResponse(status=503, headers={"Retry-After": "3600"})
-    >>> with mock.patch("time.sleep") as sleep, mock.patch.object(_LOG, "warning") as warn:
-    ...     retry.sleep_for_retry(busy)
-    True
-    >>> sleep.call_args.args, warn.called
-    ((120,), True)
-
-    A short wait is honoured as is, and reported
-
-    >>> soon = HTTPResponse(status=503, headers={"Retry-After": "5"})
-    >>> with mock.patch("time.sleep") as sleep, mock.patch.object(_LOG, "warning") as warn:
-    ...     retry.sleep_for_retry(soon)
-    True
-    >>> sleep.call_args.args, warn.called
-    ((5,), True)
-
-    Without the header, nothing is reported: the usual backoff applies
-
-    >>> plain = HTTPResponse(status=503)
-    >>> with mock.patch("time.sleep") as sleep, mock.patch.object(_LOG, "warning") as warn:
-    ...     retry.sleep_for_retry(plain)
-    False
-    >>> sleep.called, warn.called
-    (False, False)
-    """
-
-    def sleep_for_retry(self, response):
-        """Wait as the server asked, at most CDSXMATCH_RETRY_AFTER_MAX seconds"""
-        retry_after = self.get_retry_after(response)
-        if not retry_after:
-            return False
-        wait = min(retry_after, CDSXMATCH_RETRY_AFTER_MAX)
-        _LOG.warning(
-            "CDS xmatch asked to retry after %s s (HTTP %s), waiting %s s",
-            retry_after,
-            response.status,
-            wait,
-        )
-        time.sleep(wait)
-        return True
-
-
-def cdsxmatch_session():
-    """Session to the CDS xmatch service, resilient to short network outages
-
-    Connection errors and gateway errors (502, 503, 504) are retried twice,
-    at once then after 2 s. A read timeout is not retried: the request may already
-    have taken CDSXMATCH_TIMEOUT[1] seconds.
-    A Retry-After header is honoured up to CDSXMATCH_RETRY_AFTER_MAX seconds.
-
-    Returns
-    -------
-    requests.Session
-        Session retrying the requests to the service
-
-    Examples
-    --------
-    >>> retry = cdsxmatch_session().get_adapter("http://cdsxmatch").max_retries
-    >>> retry.total, retry.read, retry.status_forcelist
-    (2, 0, [502, 503, 504])
-
-    The cap on Retry-After survives the copies made at each attempt
-
-    >>> type(retry.new()).__name__
-    'CappedRetry'
-    """
-    retry = CappedRetry(
-        total=2,
-        read=0,
-        backoff_factor=1,
-        status_forcelist=[502, 503, 504],
-        allowed_methods=["POST"],
-        raise_on_status=False,
-    )
-    session = requests.Session()
-    session.mount("http://", HTTPAdapter(max_retries=retry))
-    return session
-
 
 @pandas_udf(StringType())
 @profile
 def cdsxmatch(
-    objectId: pd.Series,
     ra: pd.Series,
     dec: pd.Series,
     distmaxarcsec: pd.Series,
@@ -166,13 +62,8 @@ def cdsxmatch(
     I/O specifically designed for use as `pandas_udf` in `select` or
     `withColumn` dataframe methods
 
-    Limitations known:
-    - objectId should not be small integers.
-
     Parameters
     ----------
-    objectId: list of str or Spark DataFrame Column of str
-        List containing object ids (custom)
     ra: list of float or Spark DataFrame Column of float
         List containing object ra coordinates
     dec: list of float or Spark DataFrame Column of float
@@ -199,7 +90,7 @@ def cdsxmatch(
     Simulate fake data
     >>> ra = [26.8566983, 26.24497]
     >>> dec = [-26.9677112, -26.7569436]
-    >>> id = ["a", "b"]
+    >>> id = ["1", "2"]
 
     Wrap data into a Spark DataFrame
     >>> rdd = spark.sparkContext.parallelize(zip(id, ra, dec))
@@ -208,8 +99,8 @@ def cdsxmatch(
     +---+----------+-----------+
     | id|        ra|        dec|
     +---+----------+-----------+
-    |  a|26.8566983|-26.9677112|
-    |  b|  26.24497|-26.7569436|
+    |  1|26.8566983|-26.9677112|
+    |  2|  26.24497|-26.7569436|
     +---+----------+-----------+
     <BLANKLINE>
 
@@ -217,14 +108,14 @@ def cdsxmatch(
     >>> df = df.withColumn(
     ...     'cdsxmatch',
     ...     cdsxmatch(
-    ...         df['id'], df['ra'], df['dec'],
+    ...         df['ra'], df['dec'],
     ...         F.lit(1.0), F.lit('simbad'), F.lit('main_type')))
     >>> df.show() # doctest: +NORMALIZE_WHITESPACE
     +---+----------+-----------+------------+
     | id|        ra|        dec|   cdsxmatch|
     +---+----------+-----------+------------+
-    |  a|26.8566983|-26.9677112|LongPeriodV*|
-    |  b|  26.24497|-26.7569436|        Star|
+    |  1|26.8566983|-26.9677112|LongPeriodV*|
+    |  2|  26.24497|-26.7569436|        Star|
     +---+----------+-----------+------------+
     <BLANKLINE>
 
@@ -232,7 +123,7 @@ def cdsxmatch(
     without failing the task
     >>> from unittest import mock
     >>> args = [
-    ...     pd.Series(id), pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
+    ...     pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
     ...     pd.Series(["simbad"] * 2), pd.Series(["main_type,main_id"] * 2)]
     >>> errors = [
     ...     requests.exceptions.ConnectTimeout("connect timeout"),
@@ -264,45 +155,37 @@ def cdsxmatch(
     # A failing service must not fail the task: every row is then marked Fail
     try:
         # Build a catalog of alert in a CSV-like string
-        table_header = """ra_in,dec_in,objectId\n"""
-        table = generate_csv(table_header, [ra, dec, objectId])
+        table = generate_csv(None, [range(len(ra)), ra, dec])
 
         # Send the request!
         with cdsxmatch_session() as session:
-            r = session.post(
-                "http://cdsxmatch.u-strasbg.fr/xmatch/api/v1/sync",
-                data={
-                    "request": "xmatch",
-                    "distMaxArcsec": distmaxarcsec.to_numpy()[0],
-                    "selection": "all",
-                    "RESPONSEFORMAT": "csv",
-                    "cat2": extcatalog.to_numpy()[0],
-                    "cols2": cols.to_numpy()[0],
-                    "colRA1": "ra_in",
-                    "colDec1": "dec_in",
-                },
-                files={"cat1": table},
-                timeout=CDSXMATCH_TIMEOUT,
+            r = _xmatch(
+                session,
+                extcatalog.to_numpy()[0],
+                table,
+                distmaxarcsec.to_numpy()[0],
+                cols.to_numpy()[0],
+                kind="rust",
             )
 
         if r.status_code != 200:
-            names = ["Fail {}".format(r.status_code)] * len(objectId)
+            names = ["Fail {}".format(r.status_code)] * len(ra)
             return pd.Series(names)
         else:
             pdf = pd.read_csv(io.BytesIO(r.content))
 
             if pdf.empty:
                 name = ",".join(["Unknown"] * len(col_list))
-                names = [name] * len(objectId)
+                names = [name] * len(ra)
                 return pd.Series(names)
 
             # join
-            pdf_in = pd.DataFrame({"objectId_in": objectId})
-            pdf_in.index = pdf_in["objectId_in"]
+            pdf_in = pd.DataFrame({"recnoLeft_in": range(len(ra))})
+            pdf_in.index = pdf_in["recnoLeft_in"]
 
             # Remove duplicates (keep the one with minimum distance)
-            pdf_nodedup = pdf.loc[pdf.groupby("objectId").angDist.idxmin()]
-            pdf_nodedup.index = pdf_nodedup["objectId"]
+            pdf_nodedup = pdf.loc[pdf.groupby("recnoLeft").xmatchDist.idxmin()]
+            pdf_nodedup.index = pdf_nodedup["recnoLeft"]
 
             pdf_out = pdf_in.join(pdf_nodedup)
 
@@ -326,7 +209,7 @@ def cdsxmatch(
     except (requests.exceptions.RequestException, ValueError) as ce:
         logging.warning("XMATCH failed " + repr(ce))
         name = ",".join(["Fail"] * len(col_list))
-        names = [name] * len(objectId)
+        names = [name] * len(ra)
         return pd.Series(names)
 
 
@@ -376,7 +259,8 @@ def xmatch_cds(
     >>> df_gaia = xmatch_cds(
     ...     df,
     ...     distmaxarcsec=1,
-    ...     catalogname='vizier:I/355/gaiadr3',
+    ...     catalogname='I/355/gaiadr3',
+    ...     cols_in=["candidate.ra", "candidate.dec"],
     ...     cols_out=['DR3Name', 'Plx', 'e_Plx'],
     ...     types=['string', 'float', 'float'])
     >>> 'Plx' in df_gaia.columns
@@ -385,7 +269,7 @@ def xmatch_cds(
     # VSX
     >>> df_vsx = xmatch_cds(
     ...     df,
-    ...     catalogname="vizier:B/vsx/vsx",
+    ...     catalogname="B/vsx/vsx",
     ...     distmaxarcsec=1.5,
     ...     cols_out=['Type'],
     ...     types=['string'])
@@ -395,7 +279,7 @@ def xmatch_cds(
     # SPICY
     >>> df_spicy = xmatch_cds(
     ...     df,
-    ...     catalogname="vizier:J/ApJS/254/33/table1",
+    ...     catalogname="J/ApJS/254/33/table1",
     ...     distmaxarcsec=1.2,
     ...     cols_out=['SPICY', 'class'],
     ...     types=['int', 'string'])
@@ -403,7 +287,7 @@ def xmatch_cds(
     True
     """
     if cols_in is None:
-        cols_in = ["candidate.candid", "candidate.ra", "candidate.dec"]
+        cols_in = ["candidate.ra", "candidate.dec"]
     if cols_out is None:
         cols_out = ["main_type"]
     if types is None:
@@ -414,7 +298,6 @@ def xmatch_cds(
         cdsxmatch(
             df[cols_in[0]],
             df[cols_in[1]],
-            df[cols_in[2]],
             F.lit(distmaxarcsec),
             F.lit(catalogname),
             F.lit(",".join(cols_out)),
@@ -549,7 +432,7 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
         sep_constraint2 = d2d2.degree < distmaxarcsec / 3600.0
 
         sub_pdf["TNS"] = [""] * len(sub_pdf)
-        sub_pdf["TNS"][sep_constraint2] = type2.to_numpy()[idx2[sep_constraint2]]
+        sub_pdf.loc[sep_constraint2, "TNS"] = type2.to_numpy()[idx2[sep_constraint2]]
 
         # Here we take the first match
         # What if there are many? AT & SN?
@@ -557,7 +440,7 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
             lambda x: (
                 ""
                 if x not in sub_pdf["objectId"].to_numpy()
-                else sub_pdf["TNS"][sub_pdf["objectId"] == x].to_numpy()[0]
+                else sub_pdf.loc[sub_pdf["objectId"] == x, "TNS"].to_numpy()[0]
             )
         )
 
@@ -574,7 +457,6 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
 @pandas_udf(StringType())
 @profile
 def crossmatch_other_catalog(
-    candid: pd.Series,
     ra: pd.Series,
     dec: pd.Series,
     catalog_name: pd.Series,
@@ -590,8 +472,6 @@ def crossmatch_other_catalog(
 
     Parameters
     ----------
-    candid: long
-        ZTF candidate ID
     ra: float
         ZTF Right ascension
     dec: float
@@ -614,77 +494,76 @@ def crossmatch_other_catalog(
     Simulate fake data
     >>> ra = [26.8566983, 101.3520545, 0.3126, 0.31820833]
     >>> dec = [-26.9677112, 24.5421872, 47.6859, 29.59277778]
-    >>> id = ["1", "2", "3", "4"]
 
     Wrap data into a Spark DataFrame
-    >>> rdd = spark.sparkContext.parallelize(zip(id, ra, dec))
-    >>> df = rdd.toDF(['id', 'ra', 'dec'])
+    >>> rdd = spark.sparkContext.parallelize(zip(ra, dec))
+    >>> df = rdd.toDF(['ra', 'dec'])
     >>> df.show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+
-    | id|         ra|        dec|
-    +---+-----------+-----------+
-    |  1| 26.8566983|-26.9677112|
-    |  2|101.3520545| 24.5421872|
-    |  3|     0.3126|    47.6859|
-    |  4| 0.31820833|29.59277778|
-    +---+-----------+-----------+
+    +-----------+-----------+
+    |         ra|        dec|
+    +-----------+-----------+
+    | 26.8566983|-26.9677112|
+    |101.3520545| 24.5421872|
+    |     0.3126|    47.6859|
+    | 0.31820833|29.59277778|
+    +-----------+-----------+
     <BLANKLINE>
 
     Test the processor by adding a new column with the result of the xmatch
     >>> df.withColumn(
     ...     'gcvs',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('gcvs'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('gcvs'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-------+
-    | id|         ra|        dec|   gcvs|
-    +---+-----------+-----------+-------+
-    |  1| 26.8566983|-26.9677112|Unknown|
-    |  2|101.3520545| 24.5421872|     RR|
-    |  3|     0.3126|    47.6859|Unknown|
-    |  4| 0.31820833|29.59277778|Unknown|
-    +---+-----------+-----------+-------+
+    +-----------+-----------+-------+
+    |         ra|        dec|   gcvs|
+    +-----------+-----------+-------+
+    | 26.8566983|-26.9677112|Unknown|
+    |101.3520545| 24.5421872|     RR|
+    |     0.3126|    47.6859|Unknown|
+    | 0.31820833|29.59277778|Unknown|
+    +-----------+-----------+-------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     'vsx',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('vsx'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('vsx'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-------+
-    | id|         ra|        dec|    vsx|
-    +---+-----------+-----------+-------+
-    |  1| 26.8566983|-26.9677112|   MISC|
-    |  2|101.3520545| 24.5421872|   RRAB|
-    |  3|     0.3126|    47.6859|Unknown|
-    |  4| 0.31820833|29.59277778|Unknown|
-    +---+-----------+-----------+-------+
+    +-----------+-----------+-------+
+    |         ra|        dec|    vsx|
+    +-----------+-----------+-------+
+    | 26.8566983|-26.9677112|   MISC|
+    |101.3520545| 24.5421872|   RRAB|
+    |     0.3126|    47.6859|Unknown|
+    | 0.31820833|29.59277778|Unknown|
+    +-----------+-----------+-------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '3hsp',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('3hsp'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('3hsp'), lit(1.5))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+--------------------+
-    | id|         ra|        dec|                3hsp|
-    +---+-----------+-----------+--------------------+
-    |  1| 26.8566983|-26.9677112|             Unknown|
-    |  2|101.3520545| 24.5421872|             Unknown|
-    |  3|     0.3126|    47.6859|             Unknown|
-    |  4| 0.31820833|29.59277778|3HSPJ000116.4+293534|
-    +---+-----------+-----------+--------------------+
+    +-----------+-----------+--------------------+
+    |         ra|        dec|                3hsp|
+    +-----------+-----------+--------------------+
+    | 26.8566983|-26.9677112|             Unknown|
+    |101.3520545| 24.5421872|             Unknown|
+    |     0.3126|    47.6859|             Unknown|
+    | 0.31820833|29.59277778|3HSPJ000116.4+293534|
+    +-----------+-----------+--------------------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '4lac',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('4lac'), lit(60.0))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('4lac'), lit(60.0))
     ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-----------------+
-    | id|         ra|        dec|             4lac|
-    +---+-----------+-----------+-----------------+
-    |  1| 26.8566983|-26.9677112|          Unknown|
-    |  2|101.3520545| 24.5421872|          Unknown|
-    |  3|     0.3126|    47.6859|4FGL J0001.2+4741|
-    |  4| 0.31820833|29.59277778|          Unknown|
-    +---+-----------+-----------+-----------------+
+    +-----------+-----------+-----------------+
+    |         ra|        dec|             4lac|
+    +-----------+-----------+-----------------+
+    | 26.8566983|-26.9677112|          Unknown|
+    |101.3520545| 24.5421872|          Unknown|
+    |     0.3126|    47.6859|4FGL J0001.2+4741|
+    | 0.31820833|29.59277778|          Unknown|
+    +-----------+-----------+-----------------+
     <BLANKLINE>
     """
     pdf = pd.DataFrame(
@@ -991,14 +870,13 @@ def xmatch_regalade(
     >>> alert_df = spark.createDataFrame(alert_pdf)
 
     >>> out = xmatch_regalade(alert_df, regalade_df, ra_col="ra", dec_col="dec", id_col="objectId")
-    >>> out.select("objectId", "regalade_photoz").orderBy("objectId").show() # doctest: +NORMALIZE_WHITESPACE
+    >>> out.select("objectId", "regalade_photoz").orderBy("objectId").filter(F.col("regalade_photoz").isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +--------+---------------+
     |objectId|regalade_photoz|
     +--------+---------------+
     |       a|           0.05|
     |       b|           0.12|
     |       c|            0.2|
-    |       d|           NULL|
     +--------+---------------+
     <BLANKLINE>
     """
