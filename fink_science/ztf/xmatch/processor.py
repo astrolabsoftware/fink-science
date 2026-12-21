@@ -49,7 +49,6 @@ _LOG = logging.getLogger(__name__)
 @pandas_udf(StringType())
 @profile
 def cdsxmatch(
-    objectId: pd.Series,
     ra: pd.Series,
     dec: pd.Series,
     distmaxarcsec: pd.Series,
@@ -63,13 +62,8 @@ def cdsxmatch(
     I/O specifically designed for use as `pandas_udf` in `select` or
     `withColumn` dataframe methods
 
-    Limitations known:
-    - objectId should not be small integers.
-
     Parameters
     ----------
-    objectId: list of str or Spark DataFrame Column of str
-        List containing object ids (custom)
     ra: list of float or Spark DataFrame Column of float
         List containing object ra coordinates
     dec: list of float or Spark DataFrame Column of float
@@ -114,7 +108,7 @@ def cdsxmatch(
     >>> df = df.withColumn(
     ...     'cdsxmatch',
     ...     cdsxmatch(
-    ...         df['id'], df['ra'], df['dec'],
+    ...         df['ra'], df['dec'],
     ...         F.lit(1.0), F.lit('simbad'), F.lit('main_type')))
     >>> df.show() # doctest: +NORMALIZE_WHITESPACE
     +---+----------+-----------+------------+
@@ -129,7 +123,7 @@ def cdsxmatch(
     without failing the task
     >>> from unittest import mock
     >>> args = [
-    ...     pd.Series(['a', 'b']), pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
+    ...     pd.Series(ra), pd.Series(dec), pd.Series([1.0] * 2),
     ...     pd.Series(["simbad"] * 2), pd.Series(["main_type,main_id"] * 2)]
     >>> errors = [
     ...     requests.exceptions.ConnectTimeout("connect timeout"),
@@ -175,14 +169,14 @@ def cdsxmatch(
             )
 
         if r.status_code != 200:
-            names = ["Fail {}".format(r.status_code)] * len(objectId)
+            names = ["Fail {}".format(r.status_code)] * len(ra)
             return pd.Series(names)
         else:
             pdf = pd.read_csv(io.BytesIO(r.content))
 
             if pdf.empty:
                 name = ",".join(["Unknown"] * len(col_list))
-                names = [name] * len(objectId)
+                names = [name] * len(ra)
                 return pd.Series(names)
 
             # join
@@ -215,7 +209,7 @@ def cdsxmatch(
     except (requests.exceptions.RequestException, ValueError) as ce:
         logging.warning("XMATCH failed " + repr(ce))
         name = ",".join(["Fail"] * len(col_list))
-        names = [name] * len(objectId)
+        names = [name] * len(ra)
         return pd.Series(names)
 
 
@@ -266,6 +260,7 @@ def xmatch_cds(
     ...     df,
     ...     distmaxarcsec=1,
     ...     catalogname='I/355/gaiadr3',
+    ...     cols_in=["candidate.ra", "candidate.dec"],
     ...     cols_out=['DR3Name', 'Plx', 'e_Plx'],
     ...     types=['string', 'float', 'float'])
     >>> 'Plx' in df_gaia.columns
@@ -292,7 +287,7 @@ def xmatch_cds(
     True
     """
     if cols_in is None:
-        cols_in = ["candidate.candid", "candidate.ra", "candidate.dec"]
+        cols_in = ["candidate.ra", "candidate.dec"]
     if cols_out is None:
         cols_out = ["main_type"]
     if types is None:
@@ -303,7 +298,6 @@ def xmatch_cds(
         cdsxmatch(
             df[cols_in[0]],
             df[cols_in[1]],
-            df[cols_in[2]],
             F.lit(distmaxarcsec),
             F.lit(catalogname),
             F.lit(",".join(cols_out)),
