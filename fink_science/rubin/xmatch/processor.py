@@ -32,17 +32,17 @@ import numpy as np
 from fink_science.common.xmatch.utils import cdsxmatch_session
 from fink_science.common.xmatch.utils import generate_csv, _xmatch
 from fink_science.common.xmatch.utils import cross_match_astropy
-from fink_science.rubin.xmatch.utils import extract_vsx, extract_gcvs
-from fink_science.rubin.xmatch.utils import extract_3hsp, extract_4lac
-from fink_science.rubin.xmatch.utils import extract_spicy
-from fink_science.rubin.xmatch.utils import extract_mangrove, MANGROVE_COLS
-from fink_science.rubin.xmatch.utils import (
+from fink_science.common.xmatch.utils import extract_vsx, extract_gcvs
+from fink_science.common.xmatch.utils import extract_3hsp, extract_4lac
+from fink_science.common.xmatch.utils import extract_spicy
+from fink_science.common.xmatch.utils import extract_mangrove, MANGROVE_COLS
+from fink_science.common.xmatch.utils import (
     extract_tns,
     TNS_COLS,
     TNS_TYPES,
     TNS_SPARK_SCHEMA,
 )
-from fink_science.rubin.xmatch.utils import (
+from fink_science.common.xmatch.utils import (
     extract_milliquas,
     MILLIQUAS_COLS,
 )
