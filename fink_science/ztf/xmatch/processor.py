@@ -438,7 +438,7 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
         sep_constraint2 = d2d2.degree < distmaxarcsec / 3600.0
 
         sub_pdf["TNS"] = [""] * len(sub_pdf)
-        sub_pdf["TNS"][sep_constraint2] = type2.to_numpy()[idx2[sep_constraint2]]
+        sub_pdf.loc[sep_constraint2, "TNS"] = type2.to_numpy()[idx2[sep_constraint2]]
 
         # Here we take the first match
         # What if there are many? AT & SN?
@@ -446,7 +446,7 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
             lambda x: (
                 ""
                 if x not in sub_pdf["objectId"].to_numpy()
-                else sub_pdf["TNS"][sub_pdf["objectId"] == x].to_numpy()[0]
+                else sub_pdf.loc[sub_pdf["objectId"] == x, "TNS"].to_numpy()[0]
             )
         )
 
