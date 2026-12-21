@@ -25,11 +25,7 @@ import astropy.units as u
 
 import io
 import csv
-import time
 import logging
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from fink_science.http_session import resilient_session
 
