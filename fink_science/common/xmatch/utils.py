@@ -259,15 +259,15 @@ def generate_csv(s: str, lists: list) -> str:
 
 
 @profile
-def cross_match_astropy(pdf, catalog_ztf, catalog_other, radius_arcsec=None):
+def cross_match_astropy(pdf, catalog_in, catalog_other, radius_arcsec=None):
     """Crossmatch two catalogs
 
     Parameters
     ----------
     pdf: pd.DataFrame
         Input alert dataframe
-    catalog_ztf: SkyCoord
-        Catalog of ZTF objects
+    catalog_in: SkyCoord
+        Catalog of ZTF or LSST objects
     catalog_other: SkyCoord
         Catalog of other objects
     radius_arcsec: pd.Series or None
@@ -277,15 +277,18 @@ def cross_match_astropy(pdf, catalog_ztf, catalog_other, radius_arcsec=None):
     pdf["id"] = range(len(pdf))
 
     # cross-match
-    idx, d2d, _ = catalog_other.match_to_catalog_sky(catalog_ztf)
+    idx, d2d, _ = catalog_other.match_to_catalog_sky(catalog_in)
 
     # set separation length
     if radius_arcsec is None:
         radius_arcsec = 1.5
+    elif isinstance(radius_arcsec, float):
+        pass
     elif isinstance(radius_arcsec, pd.Series) and len(radius_arcsec) == len(d2d):
         # Nothing to do as radius_arcsec is already an array of variable radiuses
         pass
     else:
+        # Assuming Series of equal value radii
         radius_arcsec = float(radius_arcsec.to_numpy()[0])
 
     sep_constraint = d2d.degree < radius_arcsec / 3600.0
@@ -304,13 +307,13 @@ def cross_match_astropy(pdf, catalog_ztf, catalog_other, radius_arcsec=None):
     mask = pdf_merge["match"].apply(lambda x: x is True)
 
     # Now get types for these
-    catalog_ztf_merge = SkyCoord(
+    catalog_in_merge = SkyCoord(
         ra=np.array(pdf_merge.loc[mask, "ra"].to_numpy(), dtype=float) * u.degree,
         dec=np.array(pdf_merge.loc[mask, "dec"].to_numpy(), dtype=float) * u.degree,
     )
 
     # cross-match
-    idx2, _, _ = catalog_ztf_merge.match_to_catalog_sky(catalog_other)
+    idx2, _, _ = catalog_in_merge.match_to_catalog_sky(catalog_other)
 
     return pdf_merge, mask, idx2
 
