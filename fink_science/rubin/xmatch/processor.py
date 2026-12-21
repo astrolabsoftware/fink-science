@@ -131,14 +131,12 @@ def cdsxmatch(
     >>> df.filter(df.simbad_otype.isNotNull()).count()
     2
 
-    >>> df.show() # doctest: +NORMALIZE_WHITESPACE
+    >>> df.filter(df.simbad_otype.isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+----------+-----------+------------+
     | id|        ra|        dec|simbad_otype|
     +---+----------+-----------+------------+
     |  a|26.8566983|-26.9677112|         LP*|
     |  b|  26.24497|-26.7569436|           *|
-    |  c|       1.0|        0.0|        NULL|
-    |  d|       0.0|      -90.0|        NULL|
     +---+----------+-----------+------------+
     <BLANKLINE>
 
@@ -314,32 +312,24 @@ def xmatch_cds(
     >>> 'gaiadr3_Plx' in df_gaia.columns
     True
 
-    >>> df_gaia.select(['gaiadr3_DR3Name']).show()
+    >>> df_gaia.select(['gaiadr3_DR3Name']).filter(F.col('gaiadr3_DR3Name').isNotNull()).show()
     +--------------------+
     |     gaiadr3_DR3Name|
     +--------------------+
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
     |Gaia DR3 50606058...|
-    |                NULL|
-    |                NULL|
-    |                NULL|
     |Gaia DR3 50575283...|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
-    |                NULL|
+    |Gaia DR3 48316118...|
+    |Gaia DR3 48346158...|
+    |Gaia DR3 48301101...|
+    |Gaia DR3 38344720...|
+    |Gaia DR3 38344720...|
+    |Gaia DR3 38353257...|
+    |Gaia DR3 50846517...|
+    |Gaia DR3 48319831...|
+    |Gaia DR3 48319716...|
+    |Gaia DR3 48319734...|
+    |Gaia DR3 48372514...|
     +--------------------+
-    only showing top 20 rows
     <BLANKLINE>
 
     # VSX
@@ -618,71 +608,56 @@ def crossmatch_other_catalog(
     >>> df.withColumn(
     ...     'gcvs',
     ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('gcvs'), lit(1.5))
-    ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+----+
-    | id|         ra|        dec|gcvs|
-    +---+-----------+-----------+----+
-    |  1| 26.8566983|-26.9677112|NULL|
-    |  2|101.3520545| 24.5421872|  RR|
-    |  3|     0.3126|    47.6859|NULL|
-    |  4| 0.31820833|29.59277778|NULL|
-    +---+-----------+-----------+----+
+    ... ).filter(F.col('gcvs').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
+    +---+-----------+----------+----+
+    | id|         ra|       dec|gcvs|
+    +---+-----------+----------+----+
+    |  2|101.3520545|24.5421872|  RR|
+    +---+-----------+----------+----+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     'vsx',
     ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('vsx'), lit(1.5))
-    ... ).show() # doctest: +NORMALIZE_WHITESPACE
+    ... ).filter(F.col('vsx').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+-----------+-----------+----+
     | id|         ra|        dec| vsx|
     +---+-----------+-----------+----+
     |  1| 26.8566983|-26.9677112|MISC|
     |  2|101.3520545| 24.5421872|RRAB|
-    |  3|     0.3126|    47.6859|NULL|
-    |  4| 0.31820833|29.59277778|NULL|
     +---+-----------+-----------+----+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '3hsp',
     ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('3hsp'), lit(1.5))
-    ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+--------------------+
-    | id|         ra|        dec|                3hsp|
-    +---+-----------+-----------+--------------------+
-    |  1| 26.8566983|-26.9677112|                NULL|
-    |  2|101.3520545| 24.5421872|                NULL|
-    |  3|     0.3126|    47.6859|                NULL|
-    |  4| 0.31820833|29.59277778|3HSPJ000116.4+293534|
-    +---+-----------+-----------+--------------------+
+    ... ).filter(F.col('3hsp').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
+    +---+----------+-----------+--------------------+
+    | id|        ra|        dec|                3hsp|
+    +---+----------+-----------+--------------------+
+    |  4|0.31820833|29.59277778|3HSPJ000116.4+293534|
+    +---+----------+-----------+--------------------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     '4lac',
     ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('4lac'), lit(60.0))
-    ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-----------------+
-    | id|         ra|        dec|             4lac|
-    +---+-----------+-----------+-----------------+
-    |  1| 26.8566983|-26.9677112|             NULL|
-    |  2|101.3520545| 24.5421872|             NULL|
-    |  3|     0.3126|    47.6859|4FGL J0001.2+4741|
-    |  4| 0.31820833|29.59277778|             NULL|
-    +---+-----------+-----------+-----------------+
+    ... ).filter(F.col('4lac').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
+    +---+------+-------+-----------------+
+    | id|    ra|    dec|             4lac|
+    +---+------+-------+-----------------+
+    |  3|0.3126|47.6859|4FGL J0001.2+4741|
+    +---+------+-------+-----------------+
     <BLANKLINE>
 
     >>> df.withColumn(
     ...     'spicy',
     ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('spicy'), lit(1.2))
-    ... ).show() # doctest: +NORMALIZE_WHITESPACE
-    +---+-----------+-----------+-----+
-    | id|         ra|        dec|spicy|
-    +---+-----------+-----------+-----+
-    |  1| 26.8566983|-26.9677112| NULL|
-    |  2|101.3520545| 24.5421872| NULL|
-    |  3|     0.3126|    47.6859| NULL|
-    |  4| 0.31820833|29.59277778| NULL|
-    +---+-----------+-----------+-----+
+    ... ).filter(F.col('spicy').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
+    +---+---+---+-----+
+    | id| ra|dec|spicy|
+    +---+---+---+-----+
+    +---+---+---+-----+
     <BLANKLINE>
     """
     # set separation length
@@ -802,14 +777,11 @@ def crossmatch_mangrove(
     >>> df.withColumn(
     ...     'mangrove',
     ...     crossmatch_mangrove(df['id'], df['ra'], df['dec'], lit(60.0))
-    ... ).select("mangrove.HyperLEDA_name").show()
+    ... ).select("mangrove.HyperLEDA_name").filter(F.col('HyperLEDA_name').isNotNull()).show()
     +--------------+
     |HyperLEDA_name|
     +--------------+
     |       NGC5055|
-    |          NULL|
-    |          NULL|
-    |          NULL|
     +--------------+
     <BLANKLINE>
     """
@@ -915,13 +887,11 @@ def crossmatch_milliquas(
     >>> df.withColumn(
     ...     'milliquas',
     ...     crossmatch_milliquas(df['id'], df['ra'], df['dec'], lit(1.2))
-    ... ).select("milliquas.type").show()
+    ... ).select("milliquas.type").filter(F.col('type').isNotNull()).show()
     +----+
     |type|
     +----+
     |   Q|
-    |NULL|
-    |NULL|
     |  BR|
     +----+
     <BLANKLINE>

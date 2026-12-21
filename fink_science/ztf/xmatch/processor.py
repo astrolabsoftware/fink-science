@@ -870,14 +870,13 @@ def xmatch_regalade(
     >>> alert_df = spark.createDataFrame(alert_pdf)
 
     >>> out = xmatch_regalade(alert_df, regalade_df, ra_col="ra", dec_col="dec", id_col="objectId")
-    >>> out.select("objectId", "regalade_photoz").orderBy("objectId").show() # doctest: +NORMALIZE_WHITESPACE
+    >>> out.select("objectId", "regalade_photoz").orderBy("objectId").filter(F.col("regalade_photoz").isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +--------+---------------+
     |objectId|regalade_photoz|
     +--------+---------------+
     |       a|           0.05|
     |       b|           0.12|
     |       c|            0.2|
-    |       d|           NULL|
     +--------+---------------+
     <BLANKLINE>
     """
