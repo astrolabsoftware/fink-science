@@ -513,7 +513,7 @@ def get_ebv(ra, dec):
         )
         if r.status_code == 200:
             ebv_ = r.json().get("ebv", -1.0)
-            ebv.append(ebv_)
+            ebv.append(ebv_ if ebv_ != "null" else -1.0)
         else:
             ebv.append(-1.0)
     result[valid_mask] = ebv
