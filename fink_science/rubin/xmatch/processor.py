@@ -547,7 +547,6 @@ def xmatch_tns(df, distmaxarcsec=1.5, tns_raw_output=""):
 @pandas_udf(StringType())
 @profile
 def crossmatch_other_catalog(
-    diaSourceId: pd.Series,
     ra: pd.Series,
     dec: pd.Series,
     catalog_name: pd.Series,
@@ -564,8 +563,6 @@ def crossmatch_other_catalog(
 
     Parameters
     ----------
-    diaSourceId: long
-        Rubin diaSourceId
     ra: float
         Rubin Right ascension
     dec: float
@@ -607,7 +604,7 @@ def crossmatch_other_catalog(
     Test the processor by adding a new column with the result of the xmatch
     >>> df.withColumn(
     ...     'gcvs',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('gcvs'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('gcvs'), lit(1.5))
     ... ).filter(F.col('gcvs').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+-----------+----------+----+
     | id|         ra|       dec|gcvs|
@@ -618,7 +615,7 @@ def crossmatch_other_catalog(
 
     >>> df.withColumn(
     ...     'vsx',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('vsx'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('vsx'), lit(1.5))
     ... ).filter(F.col('vsx').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+-----------+-----------+----+
     | id|         ra|        dec| vsx|
@@ -630,7 +627,7 @@ def crossmatch_other_catalog(
 
     >>> df.withColumn(
     ...     '3hsp',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('3hsp'), lit(1.5))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('3hsp'), lit(1.5))
     ... ).filter(F.col('3hsp').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+----------+-----------+--------------------+
     | id|        ra|        dec|                3hsp|
@@ -641,7 +638,7 @@ def crossmatch_other_catalog(
 
     >>> df.withColumn(
     ...     '4lac',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('4lac'), lit(60.0))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('4lac'), lit(60.0))
     ... ).filter(F.col('4lac').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+------+-------+-----------------+
     | id|    ra|    dec|             4lac|
@@ -652,7 +649,7 @@ def crossmatch_other_catalog(
 
     >>> df.withColumn(
     ...     'spicy',
-    ...     crossmatch_other_catalog(df['id'], df['ra'], df['dec'], lit('spicy'), lit(1.2))
+    ...     crossmatch_other_catalog(df['ra'], df['dec'], lit('spicy'), lit(1.2))
     ... ).filter(F.col('spicy').isNotNull()).show() # doctest: +NORMALIZE_WHITESPACE
     +---+---+---+-----+
     | id| ra|dec|spicy|
