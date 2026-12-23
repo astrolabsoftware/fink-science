@@ -26,8 +26,6 @@ from fink_utils.photometry.conversion import mag2fluxcal_snana
 import astropy.units as u
 from dust_extinction.parameter_averages import F99
 from astropy.cosmology import LambdaCDM
-from astropy.coordinates import SkyCoord
-import dustmaps.sfd
 import os
 import contextlib
 import functools
@@ -41,18 +39,6 @@ from light_curve.light_curve_py import warnings as rainbow_warnings
 warnings.filterwarnings("ignore", category=rainbow_warnings.ExperimentalWarning)
 
 _LOG = logging.getLogger(__name__)
-
-# https://github.com/IQSS/dataverse.harvard.edu/issues/479
-requests.utils.default_user_agent = lambda: "Mozilla/5.0"
-
-
-def prepare_sfd_data():
-    path = dustmaps.sfd.data_dir()
-    path = os.path.join(path, "sfd")
-
-    if not os.path.exists(path):
-        _LOG.warning("No SFD data for dustmaps, downloading it")
-        dustmaps.sfd.fetch()
 
 
 def compute_flux(pdf):
@@ -514,16 +500,22 @@ def get_ebv(ra, dec):
     Examples
     --------
     >>> np.testing.assert_allclose(get_ebv(np.array([90, 90, 90]), np.array([90, 70, 110])),
-    ... [0.25480431, 0.10597386, -1.], rtol=1e-6)
+    ... [0.251593, 0.104103155, -1.], rtol=1e-6)
     """
     result = -np.ones(len(dec))
     valid_mask = np.abs(dec) <= 90
 
-    prepare_sfd_data()
-    sfd = dustmaps.sfd.SFDQuery()
-
-    coord = SkyCoord(ra=ra[valid_mask] * u.deg, dec=dec[valid_mask] * u.deg)
-    ebv = sfd(coord)
+    ebv = []
+    for ra_, dec_ in zip(ra[valid_mask], dec[valid_mask]):
+        r = requests.get(
+            f"https://dustmaps.snad.space/api/v1/csfd?ra={ra_}&dec={dec_}",
+            headers={"User-Agent": "slsn@fink-science"},
+        )
+        if r.status_code == 200:
+            ebv_ = r.json().get("ebv", -1.0)
+            ebv.append(ebv_ if ebv_ != "null" else -1.0)
+        else:
+            ebv.append(-1.0)
     result[valid_mask] = ebv
     return result
 
@@ -546,7 +538,7 @@ def add_all_ebv(pdf):
     >>> pdf = pd.DataFrame(data={"objectId":["a", "b", "a"], "ra": [90, 90, 90], "dec": [70, 90, 70]})
     >>> pdf = add_all_ebv(pdf)
     >>> np.testing.assert_allclose(pdf["ebv"].values,
-    ... [0.10597386, 0.25480431, 0.10597386], rtol=1e-6)
+    ... [0.104103155, 0.251593, 0.104103155], rtol=1e-6)
     """
     unique_objs = pdf.drop_duplicates(subset="objectId")[["objectId", "ra", "dec"]]
     unique_objs["ebv"] = get_ebv(unique_objs["ra"].values, unique_objs["dec"].values)
