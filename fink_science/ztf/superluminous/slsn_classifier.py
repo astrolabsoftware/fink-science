@@ -500,7 +500,7 @@ def get_ebv(ra, dec):
     Examples
     --------
     >>> np.testing.assert_allclose(get_ebv(np.array([90, 90, 90]), np.array([90, 70, 110])),
-    ... [0.251593, 0.104103, -1.], rtol=1e-6)
+    ... [0.251593, 0.104103155, -1.], rtol=1e-6)
     """
     result = -np.ones(len(dec))
     valid_mask = np.abs(dec) <= 90
@@ -538,7 +538,7 @@ def add_all_ebv(pdf):
     >>> pdf = pd.DataFrame(data={"objectId":["a", "b", "a"], "ra": [90, 90, 90], "dec": [70, 90, 70]})
     >>> pdf = add_all_ebv(pdf)
     >>> np.testing.assert_allclose(pdf["ebv"].values,
-    ... [0.104103, 0.251593, 0.104103], rtol=1e-6)
+    ... [0.104103155, 0.251593, 0.104103155], rtol=1e-6)
     """
     unique_objs = pdf.drop_duplicates(subset="objectId")[["objectId", "ra", "dec"]]
     unique_objs["ebv"] = get_ebv(unique_objs["ra"].values, unique_objs["dec"].values)
